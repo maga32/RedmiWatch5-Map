@@ -1,49 +1,138 @@
 <template>
-  <div class="demo-page">
-    <text class="title">{{ $t("a.b") }},欢迎打开{{ title }}</text>
-    <!-- 点击跳转详情页 -->
-    <input class="btn" type="button" value="跳转到详情页" onclick="routeDetail" />
+  <div class="main">
+    <div style="width: 100%;margin-bottom: 20px;margin-top: 0px">
+      <text class="font-35" style="width:20%; text-align: center" @click="routeSetting()">@</text>
+      <text class="font-40" style="width:20%; text-align: center" @click="zoomSize(2)">-</text>
+      <text class="font-30" style="width:20%; text-align: center" @click="zoomReset()">Map</text>
+      <text class="font-35" style="width:20%; text-align: center" @click="zoomSize(0.5)">+</text>
+      <text class="font-35" style="width:20%; text-align: center" @click="developer()">i</text>
+    </div>
+    <div style="flex-direction: column;width: 100%;flex: 1;">
+      <text>{{lat + ' , ' + lon}}</text>
+      <!--<image src="https://spi.maps.daum.net/map2/map/imageservice?IW=300&IH=400&MX=491723&MY=1108317&CX=491722&CY=1108317&SCALE={{scale}}&service=open" style="width:432px; height: 494px"></image>-->
+    </div>
   </div>
 </template>
 
 <script>
 import router from "@system.router"
-import configuration from "@system.configuration"
+import storage from '@system.storage'
+import geolocation from '@system.geolocation'
 
 export default {
-  // 页面级组件的数据模型，影响传入数据的覆盖机制：private内定义的属性不允许被覆盖
   private: {
-    title: "示例页面"
+    refreshTime: 5,
+    scale: 1.2,
+    lat: 0,
+    lon: 0
   },
-
-  routeDetail() {
-    // 跳转到应用内的某个页面，router用法详见：文档->接口->页面路由
-    router.push({
-      uri: "/pages/detail"
+  onShow() {
+    const self = this
+    storage.get({
+      key: 'mapRefreshTime',
+      success: function(getData) {
+        if(!getData) getData = 5
+        self.refreshTime = getData
+      },
+      fail: function(getData, code) {
+        console.log(`getData fail, code = ${code}`)
+      }
     })
+    this.getLocation()
+  },
+  zoomSize(size) {
+    this.scale *= size
+    console.log("zoom!")
+  },
+  zoomReset(){
+    this.scale = 1.2
+  },
+  routeSetting() {
+    router.push({uri: "/pages/setting"})
+  },
+  developer() {
+    router.push({uri: "/pages/developer"})
+  },
+  getLocation() {
+    const self = this
+    geolocation.getLocation({
+      success: function(data) {
+        const result = self.kakaoMapTrans(data.longitude, data.latitude)
+        self.lat = data.latitude
+        self.lon = data.longitude
+        console.log('data', data.longitude, data.latitude)
+      },
+      fail: function(data, code) {
+        self.lat = data
+        self.lon = "failed, "+code
+      }
+    })
+  },
+  kakaoMapTrans(lonDeg, latDeg, scaleFactor = 2.5) {
+    // ---- Ellipsoid: GRS80 ----
+    const a = 6378137.0;
+    const f = 1 / 298.257222101;
+    const e2 = f * (2 - f);
+    const ep2 = e2 / (1 - e2);
+  
+    // ---- Projection params (Transverse Mercator) ----
+    const lat0 = this.degToRad(38.0);   // latitude_of_origin
+    const lon0 = this.degToRad(127.0);  // central_meridian
+    const k0 = 1.0;                // scale factor
+    const FE = 200000.0;           // false easting (m)
+    const FN = 500000.0;           // false northing (m)
+  
+    // ---- Input (radians) ----
+    const lat = this.degToRad(latDeg);
+    const lon = this.degToRad(lonDeg);
+  
+    // ---- Meridional arc coefficients (Redfearn) ----
+    const A0 = 1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256;
+    const A2 = (3 / 8) * (e2 + e2 ** 2 / 4 + (15 * e2 ** 3) / 128);
+    const A4 = (15 / 256) * (e2 ** 2 + (3 * e2 ** 3) / 4);
+    const A6 = (35 * e2 ** 3) / 3072;
+  
+    const M = phi =>
+      a * (A0 * phi - A2 * Math.sin(2 * phi) + A4 * Math.sin(4 * phi) - A6 * Math.sin(6 * phi));
+  
+    const dLon = lon - lon0;
+    const sinφ = Math.sin(lat);
+    const cosφ = Math.cos(lat);
+    const tanφ = Math.tan(lat);
+  
+    const N = a / Math.sqrt(1 - e2 * sinφ * sinφ);
+    const T = tanφ * tanφ;
+    const C = ep2 * cosφ * cosφ;
+    const A = dLon * cosφ;
+  
+    // ---- Easting (X), Northing (Y) ----
+    const x =
+      FE +
+      k0 *
+        N *
+        (A +
+          ((1 - T + C) * A ** 3) / 6 +
+          ((5 - 18 * T + T ** 2 + 72 * C - 58 * ep2) * A ** 5) / 120);
+  
+    const y =
+      FN +
+      k0 *
+        ((M(lat) - M(lat0)) +
+          N *
+            tanφ *
+            (A ** 2 / 2 +
+              ((5 - T + 9 * C + 4 * C ** 2) * A ** 4) / 24 +
+              ((61 - 58 * T + T ** 2 + 600 * C - 330 * ep2) * A ** 6) / 720));
+  
+    // ---- Optional scale (×2.5) ----
+    return [x * scaleFactor, y * scaleFactor]
+  },
+  degToRad(d) {
+    return d * Math.PI / 180
   }
 }
 </script>
 
 <style>
-.demo-page {
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-}
-
-.title {
-  font-size: 20px;
-  text-align: center;
-}
-
-.btn {
-  width: 200px;
-  height: 40px;
-  margin-top: 20px;
-  border-radius: 5px;
-  background-color: #09ba07;
-  font-size: 20px;
-  color: #ffffff;
-}
+  @import '../../common/common.css';
 </style>

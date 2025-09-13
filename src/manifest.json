@@ -1,6 +1,6 @@
 {
-  "package": "com.application.watch.demo",
-  "name": "RedmiWatch5-Map",
+  "package": "org.duckdns.sunga.rw5map",
+  "name": "Map",
   "versionName": "1.0.0",
   "versionCode": 1,
   "minPlatformVersion": 1000,
@@ -9,13 +9,13 @@
     "watch"
   ],
   "features": [
-    {
-      "name": "system.router"
-    }
+    { "name": "system.router" },
+    { "name": "system.storage" },
+    { "name": "system.geolocation" }
   ],
   "config": {
     "logLevel": "log",
-    "designWidth": 480
+    "designWidth": 432
   },
   "router": {
     "entry": "pages/index",
@@ -23,9 +23,15 @@
       "pages/index": {
         "component": "index"
       },
-      "pages/detail": {
-        "component": "detail"
+      "pages/setting": {
+        "component": "setting"
+      },
+      "pages/developer": {
+        "component": "developer"
       }
     }
-  }
+  },
+  "permissions": [
+    { "name": "hapjs.permission.LOCATION" }
+  ]
 }
